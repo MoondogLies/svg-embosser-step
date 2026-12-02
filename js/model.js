@@ -17,15 +17,26 @@
       d = source,
       sw = d.maxX - d.minX,
       sh = d.maxY - d.minY,
-      k = opts.scaleMode === 'file' ? d.mmPerUnit : Math.min(s.aw / sw, s.ah > 0 ? s.ah / sh : Infinity),
-      height = sh * k,
+      // Rotazione a multipli di 90° in senso orario, applicata prima della scala:
+      // larghezza e altezza disegno si riferiscono al disegno già ruotato.
+      rot = ((Math.round((Number(opts.rotate) || 0) / 90) % 4) + 4) % 4,
+      cos = [1, 0, -1, 0][rot],
+      sin = [0, 1, 0, -1][rot],
+      rw = rot % 2 ? sh : sw,
+      rh = rot % 2 ? sw : sh,
+      k = opts.scaleMode === 'file' ? d.mmPerUnit : Math.min(s.aw / rw, s.ah > 0 ? s.ah / rh : Infinity),
+      height = rh * k,
       sheet = opts.sheet || null;
     let cy = 0;
     const areaH = sheet ? sheet.h : s.h,
       margin = sheet ? 0 : G.plateGeometry(s).margin + 1;
     if (opts.align === 'top') cy = areaH / 2 - margin - height / 2;
     if (opts.align === 'bottom') cy = -areaH / 2 + margin + height / 2;
-    const convert = (p) => ({ X: Math.round((p.x - d.minX - sw / 2) * k * S), Y: Math.round((-(p.y - d.minY - sh / 2) * k + cy) * S) });
+    const convert = (p) => {
+      const u = p.x - d.minX - sw / 2,
+        v = -(p.y - d.minY - sh / 2);
+      return { X: Math.round((u * cos + v * sin) * k * S), Y: Math.round(((v * cos - u * sin) * k + cy) * S) };
+    };
     const regions = [];
     for (const a of d.result)
       regions.push(
@@ -42,7 +53,7 @@
     if (!clipped.paths.length) throw Error('Nessuna area di rilievo rimane dentro il perimetro del foglio.');
     clipped.paths = G.depinch(clipped.paths);
     if (!(k > 0) || !Number.isFinite(k)) throw Error('Scala del disegno non valida.');
-    clipped.size = [sw * k, sh * k];
+    clipped.size = [rw * k, rh * k];
     return clipped;
   }
 

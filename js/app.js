@@ -6,7 +6,7 @@
   const STORE = 'embosser-settings-v1';
   const USER_PRESETS = 'embosser-user-presets-v1';
   const CHECKS = ['invert', 'mirror', 'strokes'];
-  const SELECTS = ['preset', 'printer', 'nozzle', 'material', 'scaleMode', 'align', 'invertArea', 'stops', 'hinge'];
+  const SELECTS = ['preset', 'printer', 'nozzle', 'material', 'scaleMode', 'rotate', 'align', 'invertArea', 'stops', 'hinge'];
   const PIN_FIELDS = ['pin', 'ph', 'pg', 'pinInset', 'pinY', 'pinChamfer', 'holeFlare'];
 
   let source = null,
@@ -226,6 +226,7 @@
     sheet: activeSheet(),
     bed: activePrinter().bed || null,
     scaleMode: $('scaleMode').value,
+    rotate: Number($('rotate').value) || 0,
     stops: activeStops(),
   });
 
@@ -537,6 +538,7 @@
     $('nozzle').value = '0.4';
     $('material').value = 'card300';
     $('scaleMode').value = 'fit';
+    $('rotate').value = '0';
     $('hinge').value = 'pins';
     $('strokes').checked = $('mirror').checked = true;
     $('invert').checked = false;
@@ -648,7 +650,7 @@
     $('exportPresets').onclick = exportUserPresets;
     $('importPresets').onchange = (e) => importUserPresets(e.target.files[0]);
     listUserPresets();
-    for (const id of ['align', 'mirror', 'invert', 'invertArea', 'scaleMode', 'stops']) $(id).onchange = changed;
+    for (const id of ['align', 'mirror', 'invert', 'invertArea', 'scaleMode', 'rotate', 'stops']) $(id).onchange = changed;
     $('hinge').onchange = () => {
       fitted = false;
       changed();
