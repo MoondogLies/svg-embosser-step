@@ -46,6 +46,19 @@
     return clipped;
   }
 
+  // Ingombro «L × A» in mm di un insieme di contorni, per i messaggi d'errore.
+  function extent(paths) {
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    for (const path of paths)
+      for (const p of path) {
+        minX = Math.min(minX, p.X);
+        maxX = Math.max(maxX, p.X);
+        minY = Math.min(minY, p.Y);
+        maxY = Math.max(maxY, p.Y);
+      }
+    return ((maxX - minX) / S).toFixed(1) + ' × ' + ((maxY - minY) / S).toFixed(1);
+  }
+
   function validateSheet(s, sheet, pins, pockets) {
     if (!sheet) return;
     const region = [rect(0, 0, sheet.w, sheet.h)];
@@ -188,7 +201,11 @@
     validateSheet(s, opts.sheet, pins, flared);
     if (diff(flared, plate).length || diff(pins, negativePlate).length) throw Error('Guide fuori dalla piastra arrotondata o nella tacca.');
     if (diff(art, safe).length || intersect(art, flared).length)
-      throw Error('Ridimensionare il disegno: supera margini, angoli arrotondati, tacca o guide.');
+      throw Error(
+        'Ridimensionare il disegno: ' + extent(art) + ' mm non entra nell’area utile della piastra (circa ' +
+          (s.w - 2 * geo.margin).toFixed(0) + ' × ' + (s.h - 2 * geo.margin).toFixed(0) +
+          ' mm, meno angoli, tacca e guide). Riduci larghezza/altezza disegno o aumenta la piastra.',
+      );
     const mirror = (paths) => (mirrored ? refl(paths) : paths);
     const cavity = mirror(G.depinch(offset(art, s.lateral)));
     if (diff(cavity, negativeSafe).length || intersect(cavity, pins).length)

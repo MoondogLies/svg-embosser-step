@@ -243,7 +243,9 @@
   function updateSheet(relief, s, sheet) {
     let m = null;
     try {
-      m = relief || sheet ? E.sheet.model(relief || [], s, sheet) : null;
+      // Con un SVG caricato ma senza matrici valide non si mostra un foglio liscio:
+      // farebbe pensare che il disegno non sia stato letto.
+      m = relief || (sheet && !source) ? E.sheet.model(relief || [], s, sheet) : null;
     } catch (e) {
       console.error(e);
     }
@@ -260,7 +262,11 @@
     $('sheetNote').textContent =
       (sheet ? 'Foglio ' + mm(m.w) + ' × ' + mm(m.h) + ' mm del preset' : 'Foglio ' + mm(m.w) + ' × ' + mm(m.h) + ' mm (ingombro del disegno più 5 mm per lato)') +
       ', visto dal lato del rilievo; carta ' + mm(m.thickness) + ' mm, rilievo ' + mm(m.relief) + ' mm. ' +
-      (m.embossed ? 'Anteprima con luce radente e pendenze esagerate per leggibilità; simulazione indicativa.' : 'Nessun rilievo: carica un SVG.');
+      (m.embossed
+        ? 'Anteprima con luce radente e pendenze esagerate per leggibilità; simulazione indicativa.'
+        : source
+          ? 'Nessun rilievo dentro il foglio: sposta o ridimensiona il disegno.'
+          : 'Nessun rilievo: carica un SVG.');
   }
 
   function openSheet() {
@@ -345,7 +351,12 @@
     }
     const opts = options(s);
     if (opts.scaleMode === 'file' && !source.sizeKnown)
-      return fail(Error('Il file SVG non indica dimensioni in mm, cm, in, pt o pc: usa «Da larghezza/altezza disegno».'));
+      return fail(
+        Error(
+          'Il file SVG non indica dimensioni in mm, cm, in, pt o pc (per esempio width="100%", tipico degli export di Affinity): ' +
+            'scegli «Da larghezza/altezza disegno» in Scala, oppure esporta l’SVG con le dimensioni reali del documento.',
+        ),
+      );
     status(V + ': calcolo delle mesh in corso…');
     setBusy(true);
     let r;
@@ -367,7 +378,7 @@
     lastBuild = { s, bed: opts.bed, hinge: r.hinge };
     const H = r.heights;
     viewer.setLayout(s, r.hinge);
-    viewer.show(r.positive, 0xd4d8df, 'positive');
+    viewer.show(r.positive, 0xb8bec8, 'positive');
     viewer.show(r.negative, 0x93bad8, 'negative');
     viewer.sheet(s, opts.sheet);
     viewer.thin(r.thin.positive, 'positive', H.b + H.r + 0.06);

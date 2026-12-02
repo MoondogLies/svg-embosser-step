@@ -12,8 +12,9 @@
     container.append(renderer.domElement);
     const controls = new THREE.OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
-    scene.add(new THREE.AmbientLight(0xffffff, 0.65));
-    for (const [x, y, z, power] of [[80, -100, 180, 1], [-80, 60, 100, 0.5]]) {
+    // Luci moderate: con valori più alti il rilievo chiaro si confondeva con la piastra.
+    scene.add(new THREE.HemisphereLight(0xffffff, 0x303540, 0.35));
+    for (const [x, y, z, power] of [[80, -100, 180, 0.75], [-120, 60, 60, 0.35]]) {
       const l = new THREE.DirectionalLight(0xffffff, power);
       l.position.set(x, y, z);
       scene.add(l);
