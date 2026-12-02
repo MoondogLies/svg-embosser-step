@@ -5,17 +5,34 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>SVG → STL embosser</title>
 <style>
-body{background:#14171c;color:#eee;font:15px system-ui;margin:20px}
-main{max-width:1100px;margin:auto}
+body{background:#14171c;color:#eee;font:15px system-ui;margin:0}
+/* Due colonne: parametri scorrevoli a sinistra, anteprime sempre visibili a destra. */
+.layout{display:grid;grid-template-columns:minmax(360px,440px) 1fr;height:100vh;height:100dvh}
+#controls{overflow-y:auto;padding:12px 18px 24px;border-right:1px solid #2a3038;scrollbar-gutter:stable}
+#controls input[type=number]{width:120px}
+#previews{display:flex;flex-direction:column;gap:8px;padding:10px 12px;min-width:0;min-height:0}
+.toolbar{display:flex;gap:8px;flex-wrap:wrap}
+.toolbar button{padding:6px 10px}
+.lower{display:grid;grid-template-columns:1fr 1fr;gap:10px;flex:0 0 38%;min-height:0}
+.pane{display:flex;flex-direction:column;min-height:0;min-width:0;background:#1b1f25;border-radius:4px;padding:6px 8px}
+.paneHead{display:flex;align-items:center;gap:8px;justify-content:space-between}
+.paneHead h2{margin:0}
+.paneHead button{padding:4px 10px}
+.pane .legend{margin:4px 0 0;font-size:12px;gap:2px 10px}
+.pane .note{margin:4px 0 0;font-size:12px}
+#statusBox{flex:0 0 auto;max-height:22%;overflow-y:auto;display:flex;flex-direction:column;gap:6px}
+#statusBox #status{margin:0;font-size:13px}
 h1{font-size:1.6em;margin:.4em 0}
 section{display:flex;gap:12px;flex-wrap:wrap}
-fieldset{border:1px solid #39414c;border-radius:6px;margin:12px 0;padding:4px 12px 8px}
+fieldset{border:1px solid #39414c;border-radius:6px;margin:12px 0;padding:4px 12px 8px;min-width:0}
 legend{color:#bbc4d0;padding:0 6px}
 label{display:flex;flex-direction:column;gap:5px;margin:8px 0}
 label.check{flex-direction:row;align-items:center;gap:8px}
 label[hidden],section[hidden]{display:none}
 #fold{width:min(420px,100%)}
 input,select,button{font:inherit;padding:8px;border-radius:5px}
+select{max-width:100%}
+.row label{min-width:0;max-width:100%}
 input[type=number]{width:140px;box-sizing:border-box}
 input[type=text]{width:260px;max-width:100%;box-sizing:border-box}
 #myPresets{min-width:200px}
@@ -27,14 +44,15 @@ button:disabled{cursor:default;opacity:.55}
 .buttons{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
 #drop{border:2px dashed #4a5561;border-radius:6px;padding:12px;margin:8px 0}
 #drop.over{border-color:#93bad8;background:#1d242c}
-#view{height:min(480px,65vh);width:100%;background:#222;border-radius:4px;overflow:hidden}
+#view{flex:1 1 auto;min-height:160px;width:100%;background:#222;border-radius:4px;overflow:hidden}
 #view[aria-busy=true]{opacity:.7}
 #status{white-space:pre-wrap;padding:12px;background:#252b33;border-radius:4px}
 #warnings{margin:0;padding:8px 12px 8px 32px;background:#3a2f1c;border-radius:4px;color:#ffd890}
 #warnings:empty{display:none}
 small,.note{color:#bbc4d0}
 h2{font-size:1.15em;margin:16px 0 6px}
-#plan svg{display:block;width:100%;height:auto;max-height:420px;background:#1b1f25;border-radius:4px}
+#plan{flex:1 1 auto;min-height:0;display:flex}
+#plan svg{display:block;width:100%;height:100%;background:#1b1f25;border-radius:4px}
 #plan .plate{fill:#2c333c;stroke:#8b95a3;stroke-width:1.2}
 #plan .safe{fill:none;stroke:#6b7785;stroke-width:1;stroke-dasharray:4 3}
 #plan .relief{fill:#d4d8df;stroke:#f1f3f6;stroke-width:.8}
@@ -53,8 +71,8 @@ h2{font-size:1.15em;margin:16px 0 6px}
 .legend{font-size:13px;color:#bbc4d0;display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center}
 .sw{display:inline-block;width:14px;height:10px;margin-right:4px;vertical-align:middle;border-radius:2px}
 .sw.relief{background:#d4d8df}.sw.cavity{background:#93bad8;opacity:.7}.sw.pin{background:#93bad8}.sw.hole{background:#14171c;border:1px solid #8b95a3}
-#sheetBox{background:#1b1f25;border-radius:4px;padding:12px;display:flex;justify-content:center}
-#sheetPreview{max-width:100%;max-height:360px;width:auto;height:auto;box-shadow:0 2px 10px #0008;image-rendering:auto}
+#sheetBox{flex:1 1 auto;min-height:0;border-radius:4px;padding:6px;display:flex;justify-content:center;align-items:center;container-type:size}
+#sheetPreview{max-width:100%;max-height:100cqh;width:auto;height:auto;object-fit:contain;box-shadow:0 2px 10px #0008;image-rendering:auto}
 #sheetPreview[hidden]{display:none}
 dialog#sheetDialog{width:min(1100px,96vw);height:min(800px,92vh);max-width:none;max-height:none;padding:0;border:1px solid #39414c;border-radius:8px;background:#14171c;color:#eee}
 dialog#sheetDialog[open]{display:flex;flex-direction:column}
@@ -65,11 +83,14 @@ dialog#sheetDialog::backdrop{background:#000a}
 #sheetView{flex:1;min-height:200px}
 dialog .note{margin:6px 12px}
 .sw.flare{border:1px dashed #c9a0ff}.sw.safe{border:1px dashed #6b7785}.sw.sheet{border:1px dashed #ff3030}.sw.thin{background:#ffa020}
-@media (max-width:600px){body{margin:12px}input[type=number]{width:100%}section label,.row label{flex:1 1 140px}}
+/* Schermi stretti: una colonna, la pagina scorre normalmente. */
+@media (max-width:900px){.layout{display:block;height:auto}#controls{overflow:visible;border:0}#previews{padding:12px 18px}#view{flex:none;height:60vh}.lower{grid-template-columns:1fr}#plan svg{height:auto;max-height:420px}#sheetBox{container-type:normal}#sheetPreview{max-height:360px}#statusBox{max-height:none}}
+@media (max-width:600px){#controls{padding:12px}input[type=number]{width:100%}section label,.row label{flex:1 1 140px}}
 </style>
 </head>
 <body>
-<main>
+<main class="layout">
+<div id="controls">
 <h1>SVG → matrici STL</h1>
 <p>Positiva a sinistra, negativa a destra (con la cerniera sul lato inferiore: positiva in alto). Trascina per ruotare; rotella per zoomare.</p>
 <div id="drop"><label>File SVG (puoi anche trascinarlo qui)<input id="file" type="file" accept=".svg,image/svg+xml"></label></div>
@@ -102,15 +123,28 @@ dialog .note{margin:6px 12px}
 <label class="check"><input id="strokes" type="checkbox" checked>Converti gli stroke (contorni) in rilievi</label>
 <label class="check"><input id="mirror" type="checkbox" checked>Specchia la negativa per accoppiamento faccia a faccia</label>
 <small>Contorno: rilievo nei vuoti interni delle sagome. Rettangolo: rilievo nei vuoti entro l’ingombro del disegno. Nei preset il risultato viene tagliato al perimetro rosso del foglio. Altezza disegno 0: scala dalla larghezza; altezza positiva: ulteriore limite, senza deformazione. Le impostazioni restano salvate in questo browser.</small>
-<div class="buttons"><button id="fit">Inquadra</button><button id="test">Test integrato</button><button id="reset">Valori predefiniti</button><button id="male" disabled>Esporta positiva STL</button><button id="female" disabled>Esporta negativa STL</button><button id="hingeStl" disabled hidden>Esporta piastre con cerniera STL</button><button id="both" disabled>Esporta 3MF (entrambe sul piano)</button></div>
+<div class="buttons"><button id="test">Test integrato</button><button id="reset">Valori predefiniti</button></div>
+<small>Angoli, perni, tacca di orientamento e margine si regolano in «Piastra e guide»; la tacca è specchiata sulla negativa per l’accoppiamento faccia a faccia. Il perimetro rosso è solo una guida e non viene esportato; in arancione le zone troppo sottili per l’ugello. Fori guida passanti. Serve Internet per le dipendenze CDN. Il controllo degli spigoli non rileva ogni possibile auto-intersezione: verificare anche nello slicer.</small>
+</div>
+<div id="previews">
+<div class="toolbar"><button id="fit">Inquadra</button><button id="male" disabled>Esporta positiva STL</button><button id="female" disabled>Esporta negativa STL</button><button id="hingeStl" disabled hidden>Esporta piastre con cerniera STL</button><button id="both" disabled>Esporta 3MF (entrambe sul piano)</button></div>
 <div id="view"></div>
-<h2>Pianta</h2>
+<div class="lower">
+<div class="pane"><div class="paneHead"><h2>Pianta</h2></div>
 <div id="plan"></div>
 <p class="legend"><span><span class="sw relief"></span>rilievo</span><span><span class="sw cavity"></span>cavità</span><span><span class="sw pin"></span>perni</span><span><span class="sw hole"></span>fori guida</span><span><span class="sw flare"></span>svasatura</span><span><span class="sw stop"></span>battute</span><span><span class="sw recess"></span>sedi battute</span><span><span class="sw safe"></span>margine di sicurezza</span><span><span class="sw sheet"></span>foglio</span><span><span class="sw thin"></span>troppo sottile</span></p>
-<h2>Foglio goffrato</h2>
+</div>
+<div class="pane"><div class="paneHead"><h2>Foglio goffrato</h2><button id="sheet3d" disabled>Apri in 3D</button></div>
 <div id="sheetBox"><canvas id="sheetPreview" aria-label="Anteprima del foglio goffrato con luce radente"></canvas></div>
-<div class="buttons"><button id="sheet3d" disabled>Apri il foglio in 3D</button></div>
 <p id="sheetNote" class="note">Carica un SVG per vedere il foglio goffrato.</p>
+</div>
+</div>
+<div id="statusBox">
+<p id="status" role="status" aria-live="polite">Carica un SVG con forme riempite.</p>
+<ul id="warnings" aria-live="polite"></ul>
+</div>
+</div>
+</main>
 <dialog id="sheetDialog" aria-labelledby="sheetTitle">
 <div class="dialogBar"><strong id="sheetTitle">Foglio goffrato</strong>
 <label class="check">Rilievo <select id="sheetExaggeration"><option value="1">reale</option><option value="2">× 2</option><option value="4">× 4</option></select></label>
@@ -118,10 +152,6 @@ dialog .note{margin:6px 12px}
 <div id="sheetView"></div>
 <p class="note">Trascina per ruotare, rotella per lo zoom. Simulazione indicativa: la piega reale dipende da carta, grammatura e pressione.</p>
 </dialog>
-<p id="status" role="status" aria-live="polite">Carica un SVG con forme riempite.</p>
-<ul id="warnings" aria-live="polite"></ul>
-<small>Angoli, perni, tacca di orientamento e margine si regolano in «Piastra e guide»; la tacca è specchiata sulla negativa per l’accoppiamento faccia a faccia. Il perimetro rosso è solo una guida e non viene esportato; in arancione le zone troppo sottili per l’ugello. Fori guida passanti. Serve Internet per le dipendenze CDN. Il controllo degli spigoli non rileva ogni possibile auto-intersezione: verificare anche nello slicer.</small>
-</main>
 <script>
 window.addEventListener('error',function(event){var el=document.getElementById('status');if(el)el.textContent='Errore JavaScript: '+(event.message||'caricamento risorsa fallito')+(event.filename?' in '+event.filename.split('/').pop():'')+(event.lineno?' (riga '+event.lineno+')':'');});
 </script>
