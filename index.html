@@ -44,6 +44,16 @@ button:disabled{cursor:default;opacity:.55}
 .buttons{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
 #drop{border:2px dashed #4a5561;border-radius:6px;padding:12px;margin:8px 0}
 #drop.over{border-color:#93bad8;background:#1d242c}
+#drop .row label{flex:1 1 100%;margin:4px 0}
+fieldset[hidden]{display:none}
+#items{list-style:none;margin:6px 0;padding:0;display:flex;flex-direction:column;gap:4px}
+#items li{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:2px 4px 2px 8px;border-radius:4px;background:#1b1f25}
+#items li.selected{background:#25303b;outline:1px solid #93bad8}
+#items label{margin:0;overflow-wrap:anywhere}
+#items button{padding:2px 10px}
+#plan .item{fill:#93bad8;fill-opacity:.04;stroke:#93bad8;stroke-width:1;stroke-dasharray:3 2;cursor:grab;touch-action:none}
+#plan .item.selected{fill-opacity:.12;stroke:#ffd890;stroke-dasharray:none}
+#plan .item.dragging{cursor:grabbing;fill-opacity:.25}
 #view{flex:1 1 auto;min-height:160px;width:100%;background:#222;border-radius:4px;overflow:hidden}
 #view[aria-busy=true]{opacity:.7}
 #status{white-space:pre-wrap;padding:12px;background:#252b33;border-radius:4px}
@@ -93,7 +103,10 @@ dialog .note{margin:6px 12px}
 <div id="controls">
 <h1>SVG → matrici STL</h1>
 <p>Positiva a sinistra, negativa a destra (con la cerniera sul lato inferiore: positiva in alto). Trascina per ruotare; rotella per zoomare.</p>
-<div id="drop"><label>File SVG (puoi anche trascinarlo qui)<input id="file" type="file" accept=".svg,image/svg+xml"></label></div>
+<div id="drop"><div class="row"><label>Apri SVG (sostituisce i disegni)<input id="file" type="file" accept=".svg,image/svg+xml" multiple></label><label>Aggiungi SVG<input id="addFile" type="file" accept=".svg,image/svg+xml" multiple></label></div><small>Puoi anche trascinare qui uno o più file: vengono aggiunti a quelli caricati.</small></div>
+<fieldset id="itemsBox" hidden><legend>Disegni</legend><ul id="items"></ul>
+<div class="row"><label>Spostamento X [mm]<input id="dx" type="number" step="0.5" value="0"></label><label>Spostamento Y [mm]<input id="dy" type="number" step="0.5" value="0"></label></div>
+<p id="itemNote" class="note"></p></fieldset>
 <div class="row">
 <label>Preset<select id="preset"><option value="custom">Personalizzato</option><option value="businessCard">Biglietto da visita 85 × 55 mm</option><option value="jCard">J card musicassetta – fronte 101,6 × 63,5 mm</option></select></label>
 <label>Stampante<select id="printer"></select></label>

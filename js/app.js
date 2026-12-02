@@ -9,8 +9,9 @@
   const SELECTS = ['preset', 'printer', 'nozzle', 'material', 'scaleMode', 'rotate', 'align', 'invertArea', 'stops', 'hinge'];
   const PIN_FIELDS = ['pin', 'ph', 'pg', 'pinInset', 'pinY', 'pinChamfer', 'holeFlare'];
 
-  let source = null,
-    sourceText = null,
+  // Disegni caricati: { name, text, source (interpretato), place: posizionamento proprio }.
+  let items = [],
+    selected = -1,
     models = [],
     lastBuild = null,
     fitted = false,
@@ -63,6 +64,103 @@
     $('test').disabled = busy;
   };
   const mm = (x) => x.toFixed(2).replace(/\.?0+$/, '');
+
+  // ---- Più disegni: i campi «disegno» (larghezza, altezza, scala, rotazione, posizione, spostamento)
+  // modificano il disegno selezionato; selezionandone un altro i campi mostrano i suoi valori. ----
+  const PLACE_SELECTS = ['scaleMode', 'rotate', 'align'];
+  const num = (id) => Number($(id).value) || 0;
+  const placeFromFields = () => ({
+    aw: num('aw'), ah: num('ah'), scaleMode: $('scaleMode').value, rotate: num('rotate'), align: $('align').value, dx: num('dx'), dy: num('dy'),
+  });
+  function fieldsFromPlace(p) {
+    $('aw').value = String(p.aw);
+    $('ah').value = String(p.ah);
+    for (const id of PLACE_SELECTS) $(id).value = String(p[id]);
+    $('dx').value = String(+p.dx.toFixed(2));
+    $('dy').value = String(+p.dy.toFixed(2));
+  }
+  const current = () => items[selected] || null;
+  // I valori nei campi passano al disegno selezionato (chiamata a ogni rigenerazione).
+  function syncSelected() {
+    if (current()) current().place = placeFromFields();
+  }
+  const payload = () => items.map((it) => ({ source: it.source, place: it.place }));
+  const sourceWarnings = () =>
+    items.flatMap((it) => (it.source.warnings || []).map((w) => (items.length > 1 ? it.name + ': ' + w : w)));
+
+  function renderItems() {
+    const list = $('items');
+    list.replaceChildren(
+      ...items.map((it, i) => {
+        const li = document.createElement('li'),
+          pick = document.createElement('label'),
+          radio = document.createElement('input'),
+          remove = document.createElement('button');
+        radio.type = 'radio';
+        radio.name = 'item';
+        radio.checked = i === selected;
+        radio.onchange = () => selectItem(i);
+        pick.className = 'check';
+        pick.append(radio, document.createTextNode(it.name));
+        remove.textContent = '×';
+        remove.title = 'Rimuovi ' + it.name;
+        remove.setAttribute('aria-label', 'Rimuovi ' + it.name);
+        remove.onclick = () => removeItem(i);
+        li.className = i === selected ? 'selected' : '';
+        li.append(pick, remove);
+        return li;
+      }),
+    );
+    $('itemsBox').hidden = !items.length;
+    $('itemNote').textContent =
+      items.length > 1
+        ? 'Larghezza e altezza disegno, scala, rotazione, posizione e spostamento valgono per il disegno selezionato. Nella pianta trascina i riquadri sulla positiva per spostarli.'
+        : 'Nella pianta trascina il riquadro sulla positiva per spostare il disegno, oppure usa lo spostamento X/Y.';
+  }
+  function selectItem(i) {
+    if (i === selected || !items[i]) return;
+    syncSelected();
+    selected = i;
+    fieldsFromPlace(items[i].place);
+    syncControls();
+    renderItems();
+    generate();
+  }
+  function removeItem(i) {
+    syncSelected();
+    items.splice(i, 1);
+    if (selected >= items.length) selected = items.length - 1;
+    if (current()) fieldsFromPlace(current().place);
+    if (!current()) $('dx').value = $('dy').value = '0';
+    fitted = false;
+    renderItems();
+    generate();
+  }
+  function moveItem(i, ddx, ddy) {
+    syncSelected();
+    const it = items[i];
+    if (!it) return;
+    it.place = { ...it.place, dx: it.place.dx + ddx, dy: it.place.dy + ddy };
+    selected = i;
+    fieldsFromPlace(it.place);
+    renderItems();
+    generate();
+  }
+  // Riquadri dei disegni per la pianta (calcolati nella pagina, anche quando le matrici non si generano).
+  function planItems(s) {
+    if (!items.length) return null;
+    try {
+      const boxes = E.model.itemBoxes(payload(), options(s));
+      return {
+        items: boxes.map((box, i) => ({ box, name: items[i].name })),
+        selected,
+        onSelect: (i) => selectItem(i),
+        onMove: moveItem,
+      };
+    } catch (ignore) {
+      return null;
+    }
+  }
 
   // Istantanea di tutte le impostazioni (per il salvataggio automatico e per i preset personali).
   function snapshot() {
@@ -152,7 +250,7 @@
     fitted = false;
     save();
     presetMessage('Preset «' + name + '» caricato.');
-    if (sourceText) reparse();
+    if (items.length) reparse();
     else generate();
   }
   function deleteUserPreset() {
@@ -234,7 +332,7 @@
   function showPlatePlan() {
     try {
       const s = settings();
-      E.renderPlan($('plan'), { s, sheet: activeSheet(), plan: E.platePlan(s, $('mirror').checked, activeSheet(), activeStops()) });
+      E.renderPlan($('plan'), { s, sheet: activeSheet(), plan: E.platePlan(s, $('mirror').checked, activeSheet(), activeStops()), ...planItems(s) });
     } catch (ignore) {
       E.renderPlan($('plan'), null);
     }
@@ -246,7 +344,7 @@
     try {
       // Con un SVG caricato ma senza matrici valide non si mostra un foglio liscio:
       // farebbe pensare che il disegno non sia stato letto.
-      m = relief || (sheet && !source) ? E.sheet.model(relief || [], s, sheet) : null;
+      m = relief || (sheet && !items.length) ? E.sheet.model(relief || [], s, sheet) : null;
     } catch (e) {
       console.error(e);
     }
@@ -254,7 +352,7 @@
     $('sheetPreview').hidden = !m;
     $('sheet3d').disabled = !m;
     if (!m) {
-      $('sheetNote').textContent = source
+      $('sheetNote').textContent = items.length
         ? 'Foglio non disponibile: correggi l’errore indicato sopra per generare le matrici.'
         : 'Carica un SVG per vedere il foglio goffrato.';
       return;
@@ -265,7 +363,7 @@
       ', visto dal lato del rilievo; carta ' + mm(m.thickness) + ' mm, rilievo ' + mm(m.relief) + ' mm. ' +
       (m.embossed
         ? 'Anteprima con luce radente e pendenze esagerate per leggibilità; simulazione indicativa.'
-        : source
+        : items.length
           ? 'Nessun rilievo dentro il foglio: sposta o ridimensiona il disegno.'
           : 'Nessun rilievo: carica un SVG.');
   }
@@ -289,7 +387,7 @@
     setExports(false);
     models = [];
     lastBuild = null;
-    setWarnings(source ? source.warnings || [] : []);
+    setWarnings(sourceWarnings());
     if (viewer) {
       viewer.clear();
       try {
@@ -338,7 +436,8 @@
       return fail(e);
     }
     setExports(false);
-    if (!source) {
+    syncSelected();
+    if (!items.length) {
       models = [];
       viewer.clear();
       viewer.setLayout(s, hingePreview(s));
@@ -351,9 +450,11 @@
       return;
     }
     const opts = options(s);
-    if (opts.scaleMode === 'file' && !source.sizeKnown)
+    const unsized = items.find((it) => it.place.scaleMode === 'file' && !it.source.sizeKnown);
+    if (unsized)
       return fail(
         Error(
+          (items.length > 1 ? unsized.name + ': ' : '') +
           'Il file SVG non indica dimensioni in mm, cm, in, pt o pc (per esempio width="100%", tipico degli export di Affinity): ' +
             'scegli «Da larghezza/altezza disegno» in Scala, oppure esporta l’SVG con le dimensioni reali del documento.',
         ),
@@ -362,7 +463,7 @@
     setBusy(true);
     let r;
     try {
-      r = await engine.run('build', { source, opts });
+      r = await engine.run('build', { source: payload(), opts });
     } catch (e) {
       if (e && e.cancelled) {
         staleBuild = true; // superato da una richiesta più recente
@@ -384,7 +485,7 @@
     viewer.sheet(s, opts.sheet);
     viewer.thin(r.thin.positive, 'positive', H.b + H.r + 0.06);
     viewer.thin(r.thin.negative, 'negative', H.b + 0.06);
-    E.renderPlan($('plan'), { s, sheet: opts.sheet, plan: r.plan, thin: r.thin });
+    E.renderPlan($('plan'), { s, sheet: opts.sheet, plan: r.plan, thin: r.thin, ...planItems(s) });
     updateSheet(r.plan.positive.relief, { ...s, r: H.r }, opts.sheet);
     if (sheetViewer) openSheet(); // la finestra aperta segue le modifiche
     if (!fitted) {
@@ -392,7 +493,7 @@
       fitted = true;
     }
     setExports(true);
-    const warnings = [...(source.warnings || []), ...r.warnings];
+    const warnings = [...sourceWarnings(), ...r.warnings];
     if (opts.bed && !r.hinge) {
       const place = E.export3mf.layout([s.w, s.h], opts.bed);
       if (!place.fits) warnings.push('Le due piastre non entrano insieme sul piano ' + opts.bed.w + ' × ' + opts.bed.h + ' mm: stampale separatamente.');
@@ -539,31 +640,49 @@
     $('material').value = 'card300';
     $('scaleMode').value = 'fit';
     $('rotate').value = '0';
+    $('dx').value = $('dy').value = '0';
     $('hinge').value = 'pins';
     $('strokes').checked = $('mirror').checked = true;
     $('invert').checked = false;
     applyPreset();
   }
 
-  async function loadFile(file) {
-    if (!file) return;
+  // add = false: i file sostituiscono i disegni caricati; true: si aggiungono.
+  async function loadFiles(fileList, add) {
+    const files = [...(fileList || [])];
+    if (!files.length) return;
     try {
-      source = null;
+      syncSelected();
+      const parsed = [];
+      for (const file of files) {
+        const text = await file.text();
+        let source;
+        try {
+          source = E.svg.parse(text, { strokes: $('strokes').checked });
+        } catch (e) {
+          throw files.length > 1 || add ? Error(file.name + ': ' + e.message) : e;
+        }
+        // Un nuovo disegno parte dai valori nei campi, centrato.
+        parsed.push({ name: file.name, text, source, place: { ...placeFromFields(), dx: 0, dy: 0 } });
+      }
+      if (!add) items = [];
+      items.push(...parsed);
+      selected = items.length - 1;
+      fieldsFromPlace(items[selected].place);
       fitted = false;
-      sourceText = await file.text();
-      source = E.svg.parse(sourceText, { strokes: $('strokes').checked });
+      renderItems();
       generate();
     } catch (err) {
+      renderItems();
       fail(err);
     }
   }
 
   function reparse() {
     save();
-    if (!sourceText) return generate();
+    if (!items.length) return generate();
     try {
-      source = null;
-      source = E.svg.parse(sourceText, { strokes: $('strokes').checked });
+      for (const it of items) it.source = E.svg.parse(it.text, { strokes: $('strokes').checked });
       generate();
     } catch (err) {
       fail(err);
@@ -618,7 +737,15 @@
     engine = E.createEngine('js/worker.js');
     window.embosser = { engine }; // diagnostica e test
 
-    $('file').onchange = (e) => loadFile(e.target.files[0]);
+    $('file').onchange = (e) => {
+      loadFiles(e.target.files, false);
+      e.target.value = '';
+    };
+    $('addFile').onchange = (e) => {
+      loadFiles(e.target.files, true);
+      e.target.value = '';
+    };
+    for (const id of ['dx', 'dy']) $(id).onchange = () => generate();
     const drop = $('drop');
     for (const target of [drop, $('view')]) {
       target.addEventListener('dragover', (e) => {
@@ -629,7 +756,7 @@
       target.addEventListener('drop', (e) => {
         e.preventDefault();
         drop.classList.remove('over');
-        loadFile(e.dataTransfer.files[0]);
+        loadFiles(e.dataTransfer.files, items.length > 0);
       });
     }
     const changed = () => {

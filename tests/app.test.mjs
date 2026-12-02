@@ -611,3 +611,49 @@ test('rotazione del disegno: 90° scambia larghezza e altezza e gira in senso or
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test('più disegni: aggiunta, impostazioni separate, trascinamento nella pianta e rimozione', async () => {
+  const { page, context, status, errors } = await openApp();
+  await page.selectOption('#preset', 'custom');
+  const file = (name, body) => ({ name, mimeType: 'image/svg+xml', buffer: Buffer.from(svg(body)) });
+  await page.setInputFiles('#file', file('quadrato.svg', '<rect x="10" y="10" width="80" height="80"/>'));
+  await waitStatus(page, DONE);
+  await page.fill('#aw', '20');
+  await page.dispatchEvent('#aw', 'change');
+  await waitStatus(page, /Disegno 20 × 20 mm/);
+  // Il secondo file si aggiunge, parte dai valori dei campi ed è selezionato.
+  await page.setInputFiles('#addFile', file('cerchio.svg', '<circle cx="50" cy="50" r="40"/>'));
+  await waitStatus(page, DONE);
+  assert.deepEqual(await page.$$eval('#items li label', (l) => l.map((x) => x.textContent)), ['quadrato.svg', 'cerchio.svg']);
+  await page.fill('#aw', '10');
+  await page.dispatchEvent('#aw', 'change');
+  await page.fill('#dx', '25');
+  await page.dispatchEvent('#dx', 'change');
+  await waitStatus(page, /Disegno 40 × 20 mm/);
+  // Ogni disegno conserva le sue impostazioni.
+  await page.check('#items li:nth-child(1) input');
+  await waitStatus(page, DONE);
+  assert.equal(await page.inputValue('#aw'), '20');
+  assert.equal(await page.inputValue('#dx'), '0');
+  // Trascinando il riquadro del quadrato verso sinistra nella pianta cambia lo spostamento X.
+  const rect = await page.locator('#plan rect.item[data-index="0"]').boundingBox();
+  const pxPerMm = rect.width / 20;
+  await page.mouse.move(rect.x + rect.width / 2, rect.y + rect.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(rect.x + rect.width / 2 - 10 * pxPerMm, rect.y + rect.height / 2 - 5 * pxPerMm, { steps: 5 });
+  await page.mouse.up();
+  await waitStatus(page, /Disegno 50(\.\d+)? × 20(\.\d+)? mm/);
+  assert.ok(Math.abs(Number(await page.inputValue('#dx')) + 10) < 0.5, await page.inputValue('#dx'));
+  assert.ok(Math.abs(Number(await page.inputValue('#dy')) - 5) < 0.5, await page.inputValue('#dy'));
+  // Rimuovendo il quadrato resta il cerchio con le sue impostazioni.
+  await page.click('#items li:nth-child(1) button');
+  await waitStatus(page, /Disegno 10 × 10 mm/);
+  assert.equal(await page.inputValue('#dx'), '25');
+  // «Apri SVG» sostituisce tutti i disegni.
+  await page.setInputFiles('#file', file('nuovo.svg', '<rect width="100" height="50"/>'));
+  await waitStatus(page, DONE);
+  assert.equal(await page.locator('#items li').count(), 1);
+  assert.match(await status(), /superano il controllo/, await status());
+  assert.deepEqual(errors, []);
+  await context.close();
+});

@@ -43,13 +43,17 @@ Il disegno viene letto e le mesh vengono generate nel browser: il codice dell’
 
 La versione attuale esporta STL, non STEP, e non utilizza OpenCascade o WebAssembly. Il nome della repository conserva il riferimento storico a STEP.
 
+## Più disegni
+
+Si possono caricare più SVG separati: vengono uniti in un unico rilievo. Ogni disegno ha le proprie impostazioni di larghezza, altezza, scala, rotazione, posizione e spostamento; i campi relativi modificano sempre il disegno selezionato nell’elenco **Disegni**. Nella pianta ogni disegno è un riquadro tratteggiato sulla positiva (giallo quello selezionato): trascinandolo si sposta, e al rilascio le matrici vengono ricalcolate. I file caricati non vengono salvati nel browser.
+
 ## Utilizzo
 
-1. Apri l’app e seleziona un file `.svg`.
+1. Apri l’app e seleziona uno o più file `.svg` con **Apri SVG**; con **Aggiungi SVG** (o trascinandoli sulla pagina) se ne aggiungono altri.
 2. Scegli un preset oppure **Personalizzato**, poi imposta dimensioni delle piastre e del disegno.
 3. Regola rilievo, spessore carta, giochi e perni.
 4. Controlla entrambe le matrici nell’anteprima: trascina per ruotare e usa la rotella per lo zoom. Il pulsante **Inquadra** ripristina un’inquadratura complessiva.
-5. Controlla la **Pianta** sotto l’anteprima 3D e gli avvisi sotto lo stato: le zone troppo sottili per l’ugello sono evidenziate in arancione in entrambe le viste.
+5. Con più disegni, scegli quello da modificare nell’elenco **Disegni** e spostalo trascinando il suo riquadro sulla positiva nella **Pianta**, oppure con **Spostamento X/Y**. Controlla la **Pianta** sotto l’anteprima 3D e gli avvisi sotto lo stato: le zone troppo sottili per l’ugello sono evidenziate in arancione in entrambe le viste.
 6. Dopo il superamento dei controlli, usa **Esporta 3MF (entrambe sul piano)** oppure **Esporta positiva STL** ed **Esporta negativa STL**.
 7. Importa i file nello slicer e verifica dimensioni, orientamento, cavità e anteprima dei layer prima della stampa. Le coordinate dell’app sono espresse in millimetri; se lo slicer chiede l’unità, scegli mm.
 
@@ -177,6 +181,7 @@ I parametri aggiornano le mesh quando confermi la modifica del campo. Se un valo
 | Lato / altezza perni | Dimensioni dei perni quadrati sulla negativa. |
 | Gioco per lato perni | Aumento del foro su ciascun lato: lato foro = lato perno + 2 × gioco. |
 | Posizione | Disegno centrato, in alto o in basso. |
+| Spostamento X / Y | Spostamento del disegno selezionato in mm (X verso destra, Y verso l’alto), rispetto alla posizione scelta. Si imposta anche trascinando il riquadro nella pianta. |
 | Specchia la negativa | Riflette il disegno della negativa lungo X per il ribaltamento faccia a faccia. |
 | Scala del disegno | **Da larghezza/altezza disegno**: usa i due campi. **Dimensioni reali del file SVG**: usa `width`/`height` in mm, cm, in, pt o pc e il `viewBox`; i due campi vengono disattivati. |
 | Rotazione del disegno | 0°, 90° orario, 180° o 90° antiorario. Si applica prima della scala: larghezza e altezza disegno si riferiscono al disegno già ruotato. Utile per mettere in orizzontale un disegno verticale. |

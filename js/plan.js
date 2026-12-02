@@ -28,8 +28,15 @@
     negative: [['plate', 'plate'], ['safe', 'safe'], ['cavity', 'cavity'], ['recess', 'recess'], ['pins', 'pin']],
   };
 
-  // data: { s, sheet, plan: { positive: {…}, negative: {…} }, thin: { positive, negative } }
+  // data: { s, sheet, plan: { positive: {…}, negative: {…} }, thin: { positive, negative },
+  //         items: [{ box: [x0,y0,x1,y1], name }], selected, onSelect(i), onMove(i, dx, dy) }
+  // I riquadri dei disegni sulla positiva si trascinano: onMove riceve lo spostamento in mm (Y verso l'alto).
   E.renderPlan = function (container, data) {
+    // Durante un trascinamento non si ridisegna: lo si fa al rilascio con i dati più recenti.
+    if (container._drag) {
+      container._pending = data;
+      return;
+    }
     container.replaceChildren();
     if (!data || !data.plan) return;
     const { s, sheet, plan, thin } = data;
@@ -56,6 +63,7 @@
       const d = pathData(thin && thin[side]);
       if (d) g.append(el('path', { d, class: 'thin', 'fill-rule': 'evenodd', 'vector-effect': 'non-scaling-stroke' }));
       svg.append(g);
+      if (side === 'positive' && data.items && data.items.length) svg.append(itemLayer(container, g, data, x));
     }
     // Barra di scala di 10 mm.
     const bx = -width / 2 + pad,
@@ -64,6 +72,64 @@
     svg.append(el('text', { x: bx + 12, y: by + 1.2, class: 'small' }, '10 mm'));
     container.append(svg);
   };
+
+  // Riquadri trascinabili dei disegni, nello stesso sistema (capovolto) della positiva.
+  function itemLayer(container, plateGroup, data, x) {
+    const layer = el('g', { transform: 'translate(' + x + ' 0) scale(1 -1)', class: 'items' });
+    data.items.forEach((item, i) => {
+      const [x0, y0, x1, y1] = item.box;
+      const box = el('rect', {
+        x: x0, y: y0, width: x1 - x0, height: y1 - y0,
+        class: 'item' + (i === data.selected ? ' selected' : ''),
+        'vector-effect': 'non-scaling-stroke',
+        'data-index': i,
+      });
+      box.append(el('title', {}, (item.name || 'Disegno ' + (i + 1)) + ': trascina per spostare'));
+      layer.append(box);
+    });
+    // Coordinate del puntatore in mm del modello.
+    const toModel = (e) => {
+      const m = plateGroup.getScreenCTM();
+      if (!m) return null;
+      const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(m.inverse());
+      return [p.x, p.y];
+    };
+    layer.addEventListener('pointerdown', (e) => {
+      const target = e.target.closest('rect.item');
+      if (!target || e.button > 0) return;
+      e.preventDefault();
+      const i = Number(target.dataset.index),
+        start = toModel(e);
+      if (!start) return;
+      if (data.onSelect && i !== data.selected) data.onSelect(i);
+      for (const r of layer.querySelectorAll('rect.item')) r.classList.toggle('selected', r === target);
+      target.setPointerCapture(e.pointerId);
+      container._drag = { i, start, delta: [0, 0] };
+      target.classList.add('dragging');
+    });
+    layer.addEventListener('pointermove', (e) => {
+      const drag = container._drag;
+      if (!drag) return;
+      const p = toModel(e);
+      if (!p) return;
+      drag.delta = [p[0] - drag.start[0], p[1] - drag.start[1]];
+      const r = layer.querySelector('rect[data-index="' + drag.i + '"]');
+      r.setAttribute('transform', 'translate(' + drag.delta[0] + ' ' + drag.delta[1] + ')');
+    });
+    const end = () => {
+      const drag = container._drag;
+      if (!drag) return;
+      container._drag = null;
+      const pending = container._pending;
+      container._pending = null;
+      const moved = Math.hypot(drag.delta[0], drag.delta[1]) > 0.05;
+      if (moved && data.onMove) data.onMove(drag.i, drag.delta[0], drag.delta[1]);
+      else if (pending) E.renderPlan(container, pending);
+    };
+    layer.addEventListener('pointerup', end);
+    layer.addEventListener('pointercancel', end);
+    return layer;
+  }
 
   // Pianta della sola piastra (senza disegno), calcolata nella pagina: utile per regolare perni e tacca.
   E.platePlan = function (s, mirror, sheet, stopsMode) {
