@@ -11,49 +11,78 @@
   const G = E.geometry;
   const { union, diff, intersect, rect, reflected, offset } = G;
 
-  // Disegno scalato e posizionato in coordinate Clipper; restituisce anche se è stato tagliato al foglio.
-  function artwork(source, opts) {
+  // Elenco dei disegni: un solo SVG interpretato (uso storico) oppure [{ source, place }],
+  // dove place = { aw, ah, scaleMode, rotate, align, dx, dy } sovrascrive i valori globali.
+  function itemsOf(source, opts) {
     const s = opts.s,
-      d = source,
-      sw = d.maxX - d.minX,
+      base = { aw: s.aw, ah: s.ah, scaleMode: opts.scaleMode, rotate: opts.rotate, align: opts.align, dx: 0, dy: 0 };
+    const list = Array.isArray(source) ? source : [{ source, place: {} }];
+    if (!list.length) throw Error('Nessun disegno caricato.');
+    return list.map((it) => ({ source: it.source, place: { ...base, ...(it.place || {}) } }));
+  }
+
+  // Posizionamento di un disegno: rotazione a multipli di 90° in senso orario applicata prima della scala
+  // (larghezza e altezza si riferiscono al disegno ruotato), allineamento e spostamento in mm.
+  function placement(d, place, s, sheet) {
+    const sw = d.maxX - d.minX,
       sh = d.maxY - d.minY,
-      // Rotazione a multipli di 90° in senso orario, applicata prima della scala:
-      // larghezza e altezza disegno si riferiscono al disegno già ruotato.
-      rot = ((Math.round((Number(opts.rotate) || 0) / 90) % 4) + 4) % 4,
+      rot = ((Math.round((Number(place.rotate) || 0) / 90) % 4) + 4) % 4,
       cos = [1, 0, -1, 0][rot],
       sin = [0, 1, 0, -1][rot],
       rw = rot % 2 ? sh : sw,
       rh = rot % 2 ? sw : sh,
-      k = opts.scaleMode === 'file' ? d.mmPerUnit : Math.min(s.aw / rw, s.ah > 0 ? s.ah / rh : Infinity),
-      height = rh * k,
-      sheet = opts.sheet || null;
-    let cy = 0;
-    const areaH = sheet ? sheet.h : s.h,
+      k = place.scaleMode === 'file' ? d.mmPerUnit : Math.min(place.aw / rw, place.ah > 0 ? place.ah / rh : Infinity);
+    if (!(k > 0) || !Number.isFinite(k)) throw Error('Scala del disegno non valida.');
+    const height = rh * k,
+      areaH = sheet ? sheet.h : s.h,
       margin = sheet ? 0 : G.plateGeometry(s).margin + 1;
-    if (opts.align === 'top') cy = areaH / 2 - margin - height / 2;
-    if (opts.align === 'bottom') cy = -areaH / 2 + margin + height / 2;
-    const convert = (p) => {
-      const u = p.x - d.minX - sw / 2,
-        v = -(p.y - d.minY - sh / 2);
-      return { X: Math.round((u * cos + v * sin) * k * S), Y: Math.round(((v * cos - u * sin) * k + cy) * S) };
+    let cy = 0;
+    if (place.align === 'top') cy = areaH / 2 - margin - height / 2;
+    if (place.align === 'bottom') cy = -areaH / 2 + margin + height / 2;
+    const cx = Number(place.dx) || 0;
+    cy += Number(place.dy) || 0;
+    return {
+      w: rw * k,
+      h: height,
+      box: [cx - (rw * k) / 2, cy - height / 2, cx + (rw * k) / 2, cy + height / 2],
+      convert: (p) => {
+        const u = p.x - d.minX - sw / 2,
+          v = -(p.y - d.minY - sh / 2);
+        return { X: Math.round(((u * cos + v * sin) * k + cx) * S), Y: Math.round(((v * cos - u * sin) * k + cy) * S) };
+      },
     };
-    const regions = [];
-    for (const a of d.result)
-      regions.push(
-        ...G.op(
-          a.polys.map((poly) => poly.map(convert)),
-          [],
-          C.ClipType.ctUnion,
-          a.rule === 'evenodd' ? C.PolyFillType.pftEvenOdd : C.PolyFillType.pftNonZero,
-        ),
-      );
+  }
+
+  // Riquadri dei disegni in mm [x0, y0, x1, y1] (Y verso l'alto), senza Clipper: per la pianta interattiva.
+  function itemBoxes(source, opts) {
+    return itemsOf(source, opts).map((it) => placement(it.source, it.place, opts.s, opts.sheet || null).box);
+  }
+
+  // Disegni scalati, posizionati e uniti in coordinate Clipper; restituisce anche se sono stati tagliati al foglio.
+  function artwork(source, opts) {
+    const s = opts.s,
+      sheet = opts.sheet || null,
+      regions = [],
+      box = [Infinity, Infinity, -Infinity, -Infinity];
+    for (const { source: d, place } of itemsOf(source, opts)) {
+      const P = placement(d, place, s, sheet);
+      for (let i = 0; i < 4; i++) box[i] = i < 2 ? Math.min(box[i], P.box[i]) : Math.max(box[i], P.box[i]);
+      for (const a of d.result)
+        regions.push(
+          ...G.op(
+            a.polys.map((poly) => poly.map(P.convert)),
+            [],
+            C.ClipType.ctUnion,
+            a.rule === 'evenodd' ? C.PolyFillType.pftEvenOdd : C.PolyFillType.pftNonZero,
+          ),
+        );
+    }
     const filled = union(regions),
       selected = opts.invert ? G.invertArtwork(filled, opts.invertArea) : filled,
       clipped = G.clipToSheet(selected, sheet);
     if (!clipped.paths.length) throw Error('Nessuna area di rilievo rimane dentro il perimetro del foglio.');
     clipped.paths = G.depinch(clipped.paths);
-    if (!(k > 0) || !Number.isFinite(k)) throw Error('Scala del disegno non valida.');
-    clipped.size = [rw * k, rh * k];
+    clipped.size = [box[2] - box[0], box[3] - box[1]];
     return clipped;
   }
 
@@ -595,7 +624,7 @@
     return { count };
   }
 
-  E.model = { artwork, build, stopShapes, stack, carve, heights, thinParts, narrowGaps, selfTest };
+  E.model = { artwork, itemBoxes, build, stopShapes, stack, carve, heights, thinParts, narrowGaps, selfTest };
 
   // Compiti eseguibili nel worker o, in mancanza, nella pagina. I risultati sono clonabili.
   E.tasks = {
