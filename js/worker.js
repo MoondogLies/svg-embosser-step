@@ -1,14 +1,12 @@
 // Worker di calcolo: costruisce e verifica le mesh fuori dal thread dell'interfaccia.
 // Le versioni delle dipendenze devono coincidere con quelle in index.html (verificato dai test).
 'use strict';
+// Gli script locali usano la stessa versione (?v=) del worker, così la cache non mescola rilasci diversi.
+const v = self.location.search;
 importScripts(
   'https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js',
   'https://cdn.jsdelivr.net/npm/clipper-lib@6.4.2/clipper.js',
-  'config.js',
-  'geometry.js',
-  'mesh.js',
-  'hinge.js',
-  'model.js',
+  ...['config.js', 'geometry.js', 'mesh.js', 'hinge.js', 'model.js'].map((f) => f + v),
 );
 
 self.onmessage = (event) => {

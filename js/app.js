@@ -714,7 +714,13 @@
     }
   }
 
+  // Pagina e script di rilasci diversi (index.html rimasto nella cache del browser): meglio dirlo subito
+  // che fallire su un elemento mancante.
+  const STALE = 'La pagina è stata caricata in parte da una versione precedente rimasta nella cache del browser. ' +
+    'Ricarica con Ctrl+Maiusc+R (Cmd+Maiusc+R su Mac) oppure svuota la cache del sito.';
+
   function start() {
+    if (document.documentElement.dataset.version !== V) throw Error(STALE);
     const groups = { main: 'params', print: 'printParams', plate: 'plateParams', stops: 'stopParams', hinge: 'hingeParams' };
     for (const [id, title, value, step, group, flags] of E.PARAMS) {
       const label = document.createElement('label'),
@@ -734,7 +740,7 @@
     if (!window.ClipperLib || !window.THREE || !THREE.SVGLoader || !THREE.OrbitControls)
       throw Error('Dipendenza CDN non caricata: verificare connessione Internet o blocchi del browser verso cdn.jsdelivr.net.');
     viewer = E.createViewer($('view'));
-    engine = E.createEngine('js/worker.js');
+    engine = E.createEngine('js/worker.js?v=' + encodeURIComponent(V));
     window.embosser = { engine }; // diagnostica e test
 
     $('file').onchange = (e) => {

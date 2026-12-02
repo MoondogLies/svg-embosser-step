@@ -1,7 +1,8 @@
 // Configurazione condivisa tra pagina e worker: revisione, parametri e preset.
 'use strict';
 (function (E) {
-  E.VERSION = 'cerniera-1';
+  // Da aggiornare a ogni rilascio insieme a data-version e ai ?v= degli script in index.html.
+  E.VERSION = 'disegni-1';
   // Fattore di scala mm → interi per Clipper (risoluzione 0,0001 mm).
   E.S = 10000;
 
