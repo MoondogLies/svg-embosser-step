@@ -576,3 +576,38 @@ test('cerniera print-in-place: un solo STL con due corpi chiusi, nessun perno, p
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test('rotazione del disegno: 90° scambia larghezza e altezza e gira in senso orario', async () => {
+  const { page, context, status, errors } = await openApp();
+  await page.selectOption('#preset', 'custom');
+  // Barra verticale 20 × 100 con un quadratino in alto: troppo alta per la piastra senza rotazione.
+  const tall = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 100"><rect x="10" width="20" height="100"/><rect x="0" width="10" height="10"/></svg>';
+  await loadSvg(page, tall);
+  await waitStatus(page, DONE);
+  assert.match(await status(), /^Errore: Ridimensionare il disegno: 60\.0 × 200\.0 mm/, await status());
+  await page.selectOption('#rotate', '90');
+  await waitStatus(page, /superano il controllo/);
+  assert.match(await status(), /Disegno 60 × 18 mm/, await status());
+  // In senso orario il quadratino in alto a sinistra finisce in alto a destra.
+  const corner = await page.evaluate(() => {
+    const E = window.Embosser,
+      source = E.svg.parse('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10"/><rect width="2" height="2" x="0" y="-4"/></svg>');
+    const run = (rotate) => {
+      const art = E.model.artwork(source, { s: { aw: 10, ah: 0, w: 100, h: 70, b: 2 }, align: 'center', rotate, sheet: null });
+      let best = null;
+      for (const path of art.paths) for (const p of path) if (!best || p.Y > best.Y || (p.Y === best.Y && p.X > best.X)) best = p;
+      return [Math.sign(Math.round(best.X / 1e4)), Math.sign(Math.round(best.Y / 1e4))];
+    };
+    return { r0: run(0), r90: run(90), size: E.model.artwork(source, { s: { aw: 10, ah: 0, w: 100, h: 70, b: 2 }, rotate: 90, sheet: null }).size };
+  });
+  assert.deepEqual(corner.r0, [-1, 1], JSON.stringify(corner));
+  assert.deepEqual(corner.r90, [1, 1], JSON.stringify(corner));
+  assert.deepEqual(corner.size.map((x) => +x.toFixed(3)), [10, 7.143]);
+  // La rotazione resta salvata e «Valori predefiniti» la azzera.
+  await page.reload();
+  await page.waitForFunction(() => document.getElementById('rotate').value === '90');
+  await page.click('#reset');
+  assert.equal(await page.inputValue('#rotate'), '0');
+  assert.deepEqual(errors, []);
+  await context.close();
+});

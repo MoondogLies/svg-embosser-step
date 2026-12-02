@@ -179,6 +179,7 @@ I parametri aggiornano le mesh quando confermi la modifica del campo. Se un valo
 | Posizione | Disegno centrato, in alto o in basso. |
 | Specchia la negativa | Riflette il disegno della negativa lungo X per il ribaltamento faccia a faccia. |
 | Scala del disegno | **Da larghezza/altezza disegno**: usa i due campi. **Dimensioni reali del file SVG**: usa `width`/`height` in mm, cm, in, pt o pc e il `viewBox`; i due campi vengono disattivati. |
+| Rotazione del disegno | 0°, 90° orario, 180° o 90° antiorario. Si applica prima della scala: larghezza e altezza disegno si riferiscono al disegno già ruotato. Utile per mettere in orizzontale un disegno verticale. |
 | Converti gli stroke in rilievi | Trasforma i contorni visibili in aree piene dello spessore indicato nell’SVG. Disattivandolo, gli stroke vengono ignorati. |
 | Altezza layer | Con un valore tra 0,04 e 0,4 mm le quote diventano multipli del layer; con 0 restano libere. |
 | Inclinazione pareti rilievo | Angolo rispetto alla verticale (0–60°); 0 = pareti dritte. |
