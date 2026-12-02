@@ -91,6 +91,29 @@ test('le dipendenze CDN hanno versioni esatte, uguali in pagina e worker', () =>
   for (const url of [...pageUrls, ...workerUrls]) assert.ok(fs.existsSync(localFile(url)), `file mancante per ${url}`);
 });
 
+test('index.html e script locali usano la stessa versione (niente cache mista tra rilasci)', () => {
+  assert.equal(html.match(/<html[^>]*data-version="([^"]+)"/)?.[1], version);
+  const local = [...html.matchAll(/<script src="(js\/[^"]+)"/g)].map((m) => m[1]);
+  assert.ok(local.length >= 10, 'script locali trovati');
+  for (const src of local) assert.ok(src.endsWith('.js?v=' + version), src + ' senza ?v=' + version);
+});
+
+test('con una pagina di un rilascio precedente l’avvio spiega di ricaricare', async () => {
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  await context.route('**/*', (route) => {
+    const u = route.request().url();
+    if (u.endsWith('/index.html')) return route.fulfill({ contentType: 'text/html', body: html.replace(/ data-version="[^"]+"/, '') });
+    if (u.startsWith(new URL(httpUrl).origin)) return route.continue();
+    const file = localFile(u);
+    return file ? route.fulfill({ path: file, contentType: 'application/javascript' }) : route.abort();
+  });
+  await page.goto(httpUrl);
+  await page.waitForFunction(() => document.getElementById('status').textContent.startsWith('Avvio fallito'));
+  assert.match(await page.textContent('#status'), /cache del browser.*Ctrl\+Maiusc\+R/);
+  await context.close();
+});
+
 test('avvio senza errori, revisione mostrata e calcolo nel worker', async () => {
   const { page, context, errors } = await openApp();
   await loadSvg(page, svg('<rect x="10" y="10" width="80" height="80"/>'));
